@@ -1,0 +1,29 @@
+{{define "title"}}À propos – Anime Explorer{{end}}
+
+{{define "content"}}
+<h1>À propos</h1>
+<p class="subtitle">Anime Explorer te permet de parcourir des animes, de découvrir leurs saisons et leurs films, et de garder tes favoris.</p>
+
+<section class="anime-section">
+    <div class="section-header">
+        <h2>Le projet</h2>
+    </div>
+    <p>Les données (titres, résumés, affiches, genres, saisons) viennent de l'API publique <a href="https://kitsu.io" target="_blank" rel="noopener">Kitsu</a>, interrogée via un serveur Go.</p>
+    <p>Tes favoris (10 au maximum) sont enregistrés sur le serveur et associés à ton navigateur grâce à un cookie de session.</p>
+</section>
+
+<section class="anime-section">
+    <div class="section-header">
+        <h2>Fonctionnalités</h2>
+    </div>
+    <ul>
+        <li>Recherche d'un anime par titre</li>
+        <li>Catalogue filtrable par type, genre et nombre de saisons</li>
+        <li>Fiche détaillée avec les saisons et les films de la franchise</li>
+        <li>Liste de favoris</li>
+        <li>Interface en français ou en anglais</li>
+    </ul>
+</section>
+
+<p><a href="/">← Retour à l'accueil</a></p>
+{{end}}

@@ -16,3 +16,18 @@ func TestServeIndexServesCatalogueRoute(t *testing.T) {
 		t.Fatalf("catalogue route status = %d, want %d", response.Code, http.StatusOK)
 	}
 }
+
+func TestServeIndexRendersPagesAndNotFound(t *testing.T) {
+	for path, want := range map[string]int{
+		"/":           http.StatusOK,
+		"/favoris":    http.StatusOK,
+		"/about":      http.StatusOK,
+		"/inexistant": http.StatusNotFound,
+	} {
+		response := httptest.NewRecorder()
+		serveIndex(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != want {
+			t.Errorf("%s status = %d, want %d", path, response.Code, want)
+		}
+	}
+}

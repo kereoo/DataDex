@@ -1,0 +1,12 @@
+{{define "content"}}
+{{template "search" .}}
+
+{{template "favorites" .}}
+
+<div id="homeSections" class="home-sections"></div>
+<div id="animes"></div>
+
+{{template "modal" .}}
+{{end}}
+
+{{define "scripts"}}{{template "appScript" .}}{{end}}

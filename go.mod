@@ -1,3 +1,3 @@
-module API_projet
+module datadex
 
 go 1.27.2

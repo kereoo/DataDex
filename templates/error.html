@@ -1,0 +1,10 @@
+{{define "title"}}Erreur – Anime Explorer{{end}}
+
+{{define "content"}}
+<h1>{{with .Code}}Erreur {{.}}{{else}}Erreur{{end}}</h1>
+<p class="subtitle">{{with .Message}}{{.}}{{else}}Une erreur est survenue.{{end}}</p>
+
+<p id="message">La page demandée est introuvable ou n'a pas pu être chargée.</p>
+
+<p><a href="/">← Retour à l'accueil</a></p>
+{{end}}

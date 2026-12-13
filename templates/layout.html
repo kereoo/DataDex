@@ -1,0 +1,82 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{block "title" .}}Anime Explorer{{end}}</title>
+
+<link rel="stylesheet" href="/Css/style.css">
+</head>
+
+<body>
+
+<div class="top-bar">
+    <a class="logo" href="/">Anime <span>Explorer</span></a>
+
+    <nav class="top-bar-actions" aria-label="Navigation principale">
+        <a href="/" class="catalog-button">Accueil</a>
+        <a href="/catalogue" class="catalog-button">Catalogue</a>
+        <a href="/favoris" class="catalog-button">Favoris</a>
+        <a href="/about" class="catalog-button">À propos</a>
+        <select id="languageSelect" class="language-select" aria-label="Langue">
+            <option value="fr">🇫🇷 Français</option>
+            <option value="en">🇬🇧 English</option>
+        </select>
+    </nav>
+</div>
+
+{{block "content" .}}{{end}}
+
+<script src="/js/effets.js" defer></script>
+{{block "scripts" .}}{{end}}
+</body>
+</html>
+{{end}}
+
+{{/* En-tête + recherche : éléments dont app.js a besoin au démarrage. */}}
+{{define "search"}}
+<h1>Anime Explorer</h1>
+<p class="subtitle" id="subtitle">Explore tes animes préférés et découvre leurs univers.</p>
+
+<form class="search" id="searchForm">
+    <input type="text" id="searchInput" placeholder="Rechercher un anime...">
+    <button type="submit" id="searchButton">Rechercher</button>
+</form>
+
+<p id="message"></p>
+{{end}}
+
+{{/* Fiche détaillée d'un anime, ouverte par app.js. */}}
+{{define "modal"}}
+<div class="modal" id="animeModal">
+    <div class="modal-content">
+        <button class="close" id="closeModal">✕</button>
+
+        <div id="profileContent"></div>
+
+        <div class="season-selector">
+            <label for="seasonSelect" id="seasonHeading">
+                Choisir une saison ou un film
+            </label>
+
+            <select id="seasonSelect">
+                <option value="">Chargement...</option>
+            </select>
+
+            <p id="seasonMessage" class="season-loading"></p>
+        </div>
+    </div>
+</div>
+{{end}}
+
+{{define "favorites"}}
+<section id="favoritesSection" class="anime-section favorites-section" hidden>
+    <div class="section-header">
+        <h2 id="favoritesHeading"></h2>
+    </div>
+    <p id="favoritesStatus" class="favorites-status" role="status" aria-live="polite"></p>
+    <div id="favoritesRow" class="anime-row"></div>
+</section>
+{{end}}
+
+{{define "appScript"}}<script src="/js/app.js"></script>{{end}}

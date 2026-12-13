@@ -25,6 +25,7 @@ type catalogFilters struct {
 	genreID     string
 	seasonCount *int
 	offset      int
+	page        int
 }
 
 type catalogFilterHandler struct {
@@ -46,6 +47,9 @@ type catalogAnime struct {
 
 type catalogAnimePage struct {
 	Data []json.RawMessage `json:"data"`
+	Meta struct {
+		Count int `json:"count"`
+	} `json:"meta"`
 }
 
 type catalogFilterResponse struct {
@@ -53,6 +57,9 @@ type catalogFilterResponse struct {
 	NextOffset   int               `json:"nextOffset"`
 	HasMore      bool              `json:"hasMore"`
 	SeasonErrors int               `json:"seasonErrors"`
+	Page         int               `json:"page"`
+	TotalPages   int               `json:"totalPages"`
+	Pages        []int             `json:"pages"`
 }
 
 type catalogCandidate struct {
@@ -136,7 +143,10 @@ func (h *catalogFilterHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		Data:       make([]json.RawMessage, 0, len(page.Data)),
 		NextOffset: filters.offset + len(page.Data),
 		HasMore:    len(page.Data) == catalogPageSize,
+		Page:       filters.page,
 	}
+	result.TotalPages = totalPages(page.Meta.Count, catalogPageSize, filters.page, result.HasMore)
+	result.Pages = pageWindow(filters.page, result.TotalPages, 2)
 	candidates := make([]catalogCandidate, 0, len(page.Data))
 
 	for _, rawAnime := range page.Data {
@@ -202,6 +212,17 @@ func parseCatalogFilters(values url.Values) (catalogFilters, error) {
 			return catalogFilters{}, fmt.Errorf("invalid offset")
 		}
 		filters.offset = offset
+	}
+
+	// ?page= l'emporte sur ?offset= ; sans lui, on déduit la page du décalage.
+	filters.page = filters.offset/catalogPageSize + 1
+	if rawPage := values.Get("page"); rawPage != "" {
+		page, err := parsePage(rawPage)
+		if err != nil {
+			return catalogFilters{}, err
+		}
+		filters.page = page
+		filters.offset = pageOffset(page, catalogPageSize)
 	}
 
 	return filters, nil

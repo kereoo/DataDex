@@ -33,6 +33,10 @@ const translations = {
         favoriteRemoved:"Retiré des favoris.",
         favoritesLoadError:"Impossible de charger les favoris enregistrés.",
         favoritesSaveError:"Impossible d’enregistrer ce favori.",
+        catalogNoMatch:"Aucun résultat sur cette page. Essaie la page suivante.",
+        catalogPage:"Page",catalogPrevious:"‹ Précédent",catalogNext:"Suivant ›",
+        catalogSeasonErrors:"Certaines saisons n’ont pas pu être vérifiées.",
+        catalogInvalidSeasons:"Le nombre de saisons doit être un entier positif.",
         genreNames:{
             Adventure:"Aventure",Comedy:"Comédie",Drama:"Drame",Ecchi:"Ecchi",
             Fantasy:"Fantastique",Harem:"Harem",Hentai:"Hentai",Horror:"Horreur",
@@ -76,7 +80,11 @@ const translations = {
         favoriteAdded:"Added to favorites.",
         favoriteRemoved:"Removed from favorites.",
         favoritesLoadError:"Unable to load saved favorites.",
-        favoritesSaveError:"Unable to save this favorite."
+        favoritesSaveError:"Unable to save this favorite.",
+        catalogNoMatch:"No match on this page. Try the next page.",
+        catalogPage:"Page",catalogPrevious:"‹ Previous",catalogNext:"Next ›",
+        catalogSeasonErrors:"Some seasons could not be checked.",
+        catalogInvalidSeasons:"The number of seasons must be a positive whole number."
     }
 };
 
@@ -86,6 +94,7 @@ let currentLanguage = Object.prototype.hasOwnProperty.call(translations,requeste
     ? requestedLanguage
     : "fr";
 let lastSearch = pageParameters.get("q") || "";
+const currentPage = window.location.pathname;
 let currentRequest = 0;
 let profileRequest = 0;
 
@@ -114,7 +123,7 @@ async function loadFavorites(){
         console.error("Erreur de chargement des favoris :",error);
     }
 
-    const showEmpty = document.getElementById("homeSections").style.display!=="none";
+    const showEmpty = document.getElementById("homeSections")?.style.display!=="none";
     renderFavoritesSection(showEmpty);
 }
 
@@ -235,6 +244,7 @@ function renderFavoritesSection(showEmpty=false){
     const section = document.getElementById("favoritesSection");
     const row = document.getElementById("favoritesRow");
     const status = document.getElementById("favoritesStatus");
+    if(!section) return;
 
     section.hidden = favorites.length===0 && !showEmpty;
     if(section.hidden) return;
@@ -252,6 +262,12 @@ function renderFavoritesSection(showEmpty=false){
     favorites.forEach(anime=>row.appendChild(createAnimeCard(anime)));
 }
 
+// Sur le catalogue, il n'y a pas de section favoris : le message va dans le statut du catalogue.
+function setFavoritesStatus(text){
+    const status = document.getElementById("favoritesStatus") || document.getElementById("catalogStatus");
+    if(status) status.textContent = text;
+}
+
 let favoriteUpdates = Promise.resolve();
 
 function toggleFavorite(anime){
@@ -264,7 +280,7 @@ function toggleFavorite(anime){
             nextFavorites = favorites.filter(item=>String(item.id)!==id);
         }else{
             if(favorites.length>=MAX_FAVORITES){
-                document.getElementById("favoritesStatus").textContent = getText().favoritesLimit;
+                setFavoritesStatus(getText().favoritesLimit);
                 return;
             }
 
@@ -276,15 +292,14 @@ function toggleFavorite(anime){
         }catch(error){
             favoritesLoadFailed = true;
             console.error("Erreur d’enregistrement des favoris :",error);
-            document.getElementById("favoritesStatus").textContent = getText().favoritesSaveError;
+            setFavoritesStatus(getText().favoritesSaveError);
             return;
         }
 
-        const showEmpty = document.getElementById("homeSections").style.display!=="none";
+        const showEmpty = document.getElementById("homeSections")?.style.display!=="none";
         renderFavoritesSection(showEmpty);
 
-        document.getElementById("favoritesStatus").textContent =
-            existingIndex>=0 ? getText().favoriteRemoved : getText().favoriteAdded;
+        setFavoritesStatus(existingIndex>=0 ? getText().favoriteRemoved : getText().favoriteAdded);
 
         document.querySelectorAll(".favorite-button").forEach(button=>
             updateFavoriteButton(button,button.dataset.animeId)
@@ -293,7 +308,7 @@ function toggleFavorite(anime){
 
     favoriteUpdates = favoriteUpdates.catch(error=>{
         console.error("Erreur inattendue des favoris :",error);
-        document.getElementById("favoritesStatus").textContent = getText().favoritesSaveError;
+        setFavoritesStatus(getText().favoritesSaveError);
     });
 }
 
@@ -1026,7 +1041,8 @@ document.getElementById("animeModal").addEventListener("click",event=>{
 
 /* RECHERCHE */
 
-document.getElementById("searchForm").addEventListener("submit",event=>{
+// La barre de recherche n'existe que sur l'accueil.
+document.getElementById("searchForm")?.addEventListener("submit",event=>{
     event.preventDefault();
 
     const search = document.getElementById("searchInput").value.trim();
@@ -1043,20 +1059,23 @@ document.getElementById("searchForm").addEventListener("submit",event=>{
 
 document.documentElement.lang = currentLanguage;
 document.getElementById("languageSelect").value = currentLanguage;
-document.getElementById("subtitle").textContent = getText().subtitle;
-document.getElementById("searchButton").textContent = getText().search;
-document.getElementById("searchInput").placeholder = getText().placeholder;
+const subtitle = document.getElementById("subtitle");
+const searchButton = document.getElementById("searchButton");
+const searchInput = document.getElementById("searchInput");
+if(subtitle) subtitle.textContent = getText().subtitle;
+if(searchButton) searchButton.textContent = getText().search;
+if(searchInput) searchInput.placeholder = getText().placeholder;
 document.getElementById("seasonHeading").textContent = getText().seasonChoice;
 document.querySelector("#seasonSelect option").textContent = getText().loading;
 
-if(lastSearch){
-    document.getElementById("searchInput").value = lastSearch;
+if(lastSearch && searchInput){
+    searchInput.value = lastSearch;
 }
 
 document.getElementById("languageSelect").addEventListener("change",()=>{
     const url = new URL(window.location.href);
     const selectedLanguage = document.getElementById("languageSelect").value;
-    const search = document.getElementById("searchInput").value.trim();
+    const search = searchInput ? searchInput.value.trim() : "";
 
     url.searchParams.set("lang",selectedLanguage);
 
@@ -1069,11 +1088,171 @@ document.getElementById("languageSelect").addEventListener("change",()=>{
     window.location.assign(url.toString());
 });
 
+/* CATALOGUE */
+
+let catalogRequest = 0;
+
+async function loadCatalogGenres(){
+    const select = document.getElementById("catalogGenreFilter");
+    const genres = [];
+
+    try{
+        // Kitsu renvoie au plus 20 genres par page.
+        for(let offset=0;offset<200;offset+=20){
+            const params = new URLSearchParams({"page[limit]":"20","page[offset]":String(offset),sort:"name"});
+            const response = await fetch("/api/genres?"+params.toString());
+            if(!response.ok) throw new Error("API_ERROR");
+
+            const data = await response.json();
+            genres.push(...(data.data||[]));
+            if(!data.links?.next) break;
+        }
+    }catch(error){
+        console.error("Erreur de chargement des genres :",error);
+    }
+
+    genres.forEach(genre=>{
+        const name = genre.attributes?.name;
+        if(!genre.id || !name) return;
+        const option = document.createElement("option");
+        option.value = genre.id;
+        option.textContent = getText().genreNames?.[name] || name;
+        select.appendChild(option);
+    });
+}
+
+async function loadCatalog(page=1){
+    const grid = document.getElementById("catalogGrid");
+    const status = document.getElementById("catalogStatus");
+    const pagination = document.getElementById("catalogPagination");
+    const filterMessage = document.getElementById("catalogFilterMessage");
+    const seasons = document.getElementById("catalogSeasonFilter").value.trim();
+
+    filterMessage.hidden = true;
+    if(seasons!=="" && !/^\d+$/.test(seasons)){
+        filterMessage.textContent = getText().catalogInvalidSeasons;
+        filterMessage.hidden = false;
+        return;
+    }
+
+    const requestId = ++catalogRequest;
+    grid.innerHTML = "";
+    pagination.hidden = true;
+    status.textContent = getText().loading;
+
+    const params = new URLSearchParams({page:String(page)});
+    const filters = {
+        filter:document.getElementById("catalogFilter").value.trim(),
+        type:document.getElementById("catalogTypeFilter").value,
+        genre:document.getElementById("catalogGenreFilter").value,
+        seasons
+    };
+    Object.entries(filters).forEach(([key,value])=>{
+        if(value!=="") params.set(key,value);
+    });
+
+    try{
+        const response = await fetch("/api/catalogue?"+params.toString());
+        if(!response.ok) throw new Error("API_ERROR");
+
+        const data = await response.json();
+        if(requestId!==catalogRequest) return;
+
+        (data.data||[]).forEach(anime=>grid.appendChild(createAnimeCard(anime)));
+        renderCatalogPagination(data.page,data.totalPages,data.pages||[]);
+
+        const shown = grid.children.length;
+        if(shown===0){
+            status.textContent = data.page<data.totalPages ? getText().catalogNoMatch : getText().noAnime;
+        }else{
+            status.textContent = getText().catalogPage+" "+data.page+" / "+data.totalPages+" · "+shown+" "+getText().found;
+        }
+        if(data.seasonErrors) status.textContent += " "+getText().catalogSeasonErrors;
+    }catch(error){
+        if(requestId!==catalogRequest) return;
+        status.textContent = getText().error;
+        console.error(error);
+    }
+}
+
+function renderCatalogPagination(current,total,pages){
+    const pagination = document.getElementById("catalogPagination");
+    pagination.innerHTML = "";
+    pagination.hidden = total<=1;
+    if(pagination.hidden) return;
+
+    const addButton = (label,page,options={})=>{
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.className = "page-button"+(options.current ? " is-current" : "");
+        button.disabled = Boolean(options.disabled);
+        if(options.current) button.setAttribute("aria-current","page");
+        if(options.ariaLabel) button.setAttribute("aria-label",options.ariaLabel);
+        button.addEventListener("click",()=>{
+            loadCatalog(page);
+            document.getElementById("catalogSection").scrollIntoView({behavior:"smooth",block:"start"});
+        });
+        pagination.appendChild(button);
+    };
+
+    addButton(getText().catalogPrevious,current-1,{disabled:current<=1});
+
+    pages.forEach(page=>{
+        if(page===0){
+            const gap = document.createElement("span");
+            gap.className = "page-gap";
+            gap.textContent = "…";
+            gap.setAttribute("aria-hidden","true");
+            pagination.appendChild(gap);
+            return;
+        }
+        addButton(String(page),page,{
+            current:page===current,
+            ariaLabel:getText().catalogPage+" "+page
+        });
+    });
+
+    addButton(getText().catalogNext,current+1,{disabled:current>=total});
+}
+
+function initCatalog(){
+    const panel = document.getElementById("catalogFilterPanel");
+    const toggle = document.getElementById("catalogFilterButton");
+
+    document.getElementById("catalogForm").addEventListener("submit",event=>{
+        event.preventDefault();
+        loadCatalog(1);
+    });
+
+    toggle.addEventListener("click",()=>{
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute("aria-expanded",String(!panel.hidden));
+    });
+
+    document.getElementById("catalogApplyFilters").addEventListener("click",()=>loadCatalog(1));
+
+    document.getElementById("catalogResetFilters").addEventListener("click",()=>{
+        document.getElementById("catalogFilter").value = "";
+        document.getElementById("catalogTypeFilter").value = "";
+        document.getElementById("catalogGenreFilter").value = "";
+        document.getElementById("catalogSeasonFilter").value = "";
+        loadCatalog(1);
+    });
+
+    loadCatalogGenres();
+    loadCatalog(1);
+}
+
 /* DÉMARRAGE */
 
 loadFavorites();
 
-if(lastSearch){
+if(currentPage==="/catalogue"){
+    initCatalog();
+}else if(currentPage==="/favoris"){
+    // Seuls les favoris s'affichent : loadFavorites() s'en charge.
+}else if(lastSearch){
     getAnimes(lastSearch);
 }else{
     loadHomeSections();
