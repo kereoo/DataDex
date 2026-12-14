@@ -22,7 +22,7 @@ const (
 type catalogFilters struct {
 	title       string
 	animeType   string
-	genreID     string
+	genreIDs    []string
 	seasonCount *int
 	offset      int
 	page        int
@@ -46,14 +46,16 @@ type catalogAnime struct {
 }
 
 type catalogAnimePage struct {
-	Data []json.RawMessage `json:"data"`
-	Meta struct {
+	Data     []json.RawMessage `json:"data"`
+	Included []json.RawMessage `json:"included"`
+	Meta     struct {
 		Count int `json:"count"`
 	} `json:"meta"`
 }
 
 type catalogFilterResponse struct {
 	Data         []json.RawMessage `json:"data"`
+	Included     []json.RawMessage `json:"included,omitempty"`
 	NextOffset   int               `json:"nextOffset"`
 	HasMore      bool              `json:"hasMore"`
 	SeasonErrors int               `json:"seasonErrors"`
@@ -141,6 +143,7 @@ func (h *catalogFilterHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 
 	result := catalogFilterResponse{
 		Data:       make([]json.RawMessage, 0, len(page.Data)),
+		Included:   page.Included,
 		NextOffset: filters.offset + len(page.Data),
 		HasMore:    len(page.Data) == catalogPageSize,
 		Page:       filters.page,
@@ -184,17 +187,27 @@ func parseCatalogFilters(values url.Values) (catalogFilters, error) {
 	filters := catalogFilters{
 		title:     strings.TrimSpace(values.Get("filter")),
 		animeType: values.Get("type"),
-		genreID:   values.Get("genre"),
 	}
 
 	if filters.animeType != "" && filters.animeType != "anime" && filters.animeType != "movie" {
 		return catalogFilters{}, fmt.Errorf("invalid anime type")
 	}
 
-	if filters.genreID != "" {
-		genreID, err := strconv.Atoi(filters.genreID)
-		if err != nil || genreID < 1 {
-			return catalogFilters{}, fmt.Errorf("invalid genre")
+	seenGenres := make(map[string]bool)
+	for _, rawGenre := range values["genre"] {
+		for _, genreID := range strings.Split(rawGenre, ",") {
+			genreID = strings.TrimSpace(genreID)
+			if genreID == "" {
+				continue
+			}
+			parsedID, err := strconv.Atoi(genreID)
+			if err != nil || parsedID < 1 {
+				return catalogFilters{}, fmt.Errorf("invalid genre")
+			}
+			if !seenGenres[genreID] {
+				filters.genreIDs = append(filters.genreIDs, genreID)
+				seenGenres[genreID] = true
+			}
 		}
 	}
 
@@ -234,12 +247,13 @@ func (h *catalogFilterHandler) fetchCatalogPage(ctx context.Context, filters cat
 		"sort":         {"-userCount"},
 		"page[limit]":  {strconv.Itoa(catalogPageSize)},
 		"page[offset]": {strconv.Itoa(filters.offset)},
+		"include":      {"mediaRelationships,mediaRelationships.destination,mediaRelationships.source"},
 	}
 	if filters.title != "" {
 		query.Set("filter[text]", filters.title)
 	}
-	if filters.genreID != "" {
-		query.Set("filter[genres]", filters.genreID)
+	if len(filters.genreIDs) > 0 {
+		query.Set("filter[genres]", strings.Join(filters.genreIDs, ","))
 	}
 	if filters.animeType == "movie" {
 		query.Set("filter[subtype]", "movie")

@@ -51,12 +51,11 @@
                     <option value="movie">Film</option>
                 </select>
             </label>
-            <label for="catalogGenreFilter">
-                <span id="catalogGenreLabel">Genre</span>
-                <select id="catalogGenreFilter">
-                    <option value="">Tous les genres</option>
-                </select>
-            </label>
+            <fieldset class="catalog-filter-genre" aria-describedby="catalogGenreHint">
+                <legend id="catalogGenreLabel">Genres (plusieurs possibles)</legend>
+                <div id="catalogGenreFilter" class="catalog-genre-options" role="group" aria-labelledby="catalogGenreLabel"></div>
+                <small class="catalog-filter-hint" id="catalogGenreHint">Cliquez sur plusieurs genres pour les sélectionner. Aucun choix = tous les genres.</small>
+            </fieldset>
             <label for="catalogSeasonFilter">
                 <span id="catalogSeasonLabel">Nombre de saisons</span>
                 <input type="number" id="catalogSeasonFilter" min="0" step="1" placeholder="Toutes les saisons">

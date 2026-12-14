@@ -19,11 +19,14 @@ func TestCatalogFilterHandlerFiltersTitlesAndTypes(t *testing.T) {
 		if r.URL.Query().Get("page[limit]") != "20" {
 			t.Errorf("upstream page limit = %q, want 20", r.URL.Query().Get("page[limit]"))
 		}
+		if r.URL.Query().Get("include") != "mediaRelationships,mediaRelationships.destination,mediaRelationships.source" {
+			t.Errorf("upstream include = %q, want franchise relationships", r.URL.Query().Get("include"))
+		}
 		_, _ = w.Write([]byte(`{"data":[
-			{"id":"1","attributes":{"titles":{"en":"Attack on Titan"},"canonicalTitle":"Attack on Titan","subtype":"TV"}},
-			{"id":"2","attributes":{"titles":{"en":"Attack on Titan: The Movie"},"canonicalTitle":"Attack on Titan: The Movie","subtype":"movie"}},
-			{"id":"3","attributes":{"titles":{"en":"Other Anime"},"canonicalTitle":"Other Anime","subtype":"TV"}}
-		]}`))
+			{"id":"1","attributes":{"titles":{"en":"Attack on Titan"},"canonicalTitle":"Attack on Titan","subtype":"TV"},"relationships":{"mediaRelationships":{"data":[{"id":"r12","type":"mediaRelationships"}]}}},
+			{"id":"4","attributes":{"titles":{"en":"Attack on Titan 2"},"canonicalTitle":"Attack on Titan 2","subtype":"TV"},"relationships":{"mediaRelationships":{"data":[{"id":"r12","type":"mediaRelationships"}]}}},
+			{"id":"2","attributes":{"titles":{"en":"Attack on Titan: The Movie"},"canonicalTitle":"Attack on Titan: The Movie","subtype":"movie"}}
+		],"included":[{"id":"r12","type":"mediaRelationships","attributes":{"role":"sequel"},"relationships":{"source":{"data":{"id":"1","type":"anime"}},"destination":{"data":{"id":"4","type":"anime"}}}}]}`))
 	}))
 	defer upstream.Close()
 
@@ -48,8 +51,8 @@ func TestCatalogFilterHandlerFiltersTitlesAndTypes(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Data) != 1 {
-		t.Fatalf("results = %d, want 1", len(result.Data))
+	if len(result.Data) != 2 {
+		t.Fatalf("results = %d, want 2", len(result.Data))
 	}
 	var anime catalogAnime
 	if err := json.Unmarshal(result.Data[0], &anime); err != nil {
@@ -58,17 +61,19 @@ func TestCatalogFilterHandlerFiltersTitlesAndTypes(t *testing.T) {
 	if anime.ID != "1" {
 		t.Fatalf("result ID = %q, want 1", anime.ID)
 	}
+	if len(result.Included) != 1 {
+		t.Fatalf("included relationship count = %d, want 1", len(result.Included))
+	}
 	if result.NextOffset != 3 || result.HasMore {
 		t.Fatalf("pagination = offset %d, hasMore %t; want offset 3, hasMore false", result.NextOffset, result.HasMore)
 	}
 }
-
 func TestCatalogFilterHandlerFiltersGenreAndSeasonCount(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/edge/anime":
-			if r.URL.Query().Get("filter[genres]") != "1" {
-				t.Errorf("upstream genre filter = %q, want 1", r.URL.Query().Get("filter[genres]"))
+			if r.URL.Query().Get("filter[genres]") != "1,2" {
+				t.Errorf("upstream genre filter = %q, want 1,2", r.URL.Query().Get("filter[genres]"))
 			}
 			_, _ = w.Write([]byte(`{"data":[{"id":"1","attributes":{"titles":{"en":"Example"},"canonicalTitle":"Example","subtype":"TV"}}]}`))
 		case "/api/edge/anime/1":
@@ -93,7 +98,7 @@ func TestCatalogFilterHandlerFiltersGenreAndSeasonCount(t *testing.T) {
 		client:      upstream.Client(),
 		seasonCache: make(map[string]int),
 	}
-	request := httptest.NewRequest(http.MethodGet, "/api/catalogue?genre=1&seasons=3", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/catalogue?genre=1&genre=2&seasons=3", nil)
 	response := httptest.NewRecorder()
 
 	handler.ServeHTTP(response, request)
